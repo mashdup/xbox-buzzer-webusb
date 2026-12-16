@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scene It buzzers — WebUSB tester</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 60px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(1100px 600px at 50% -10%, #16213c 0%, #0a0d18 55%, #070910 100%);
+    color: #f2efe6; min-height: 100vh;
+  }
+  main { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 6px; letter-spacing: .01em; }
+  h1 small { font-weight: 500; opacity: .6; font-size: .55em; letter-spacing: .06em; text-transform: uppercase; }
+  p.lead { margin: 0 0 18px; opacity: .8; line-height: 1.5; max-width: 70ch; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 0 10px; }
+  button#connect {
+    font: inherit; font-weight: 700; font-size: 1rem; padding: 10px 22px; border-radius: 999px;
+    cursor: pointer; color: #f2efe6; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.25); transition: border-color .15s, color .15s;
+  }
+  button#connect:hover { border-color: #ffd166; color: #ffd166; }
+  button#connect:disabled { opacity: .4; cursor: not-allowed; }
+  #status { font-size: .95rem; opacity: .8; }
+  #status.ok { color: #7fe7ff; opacity: 1; }
+  #status.warn { color: #ffb020; opacity: 1; }
+  .hint { font-size: .85rem; opacity: .55; margin: 0 0 22px; line-height: 1.5; }
+  .hint b { color: #ffd166; font-weight: 700; }
+  .pad {
+    border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 10px 14px 12px;
+    margin: 0 0 10px; background: rgba(255,255,255,.035);
+  }
+  .padhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+          border-radius: 50%; font-size: .78rem; font-weight: 800; color: #111; }
+  .c0 { background: #58d68d; } .c1 { background: #ff5c5c; } .c2 { background: #5aa9ff; } .c3 { background: #ffd166; }
+  .padname { font-weight: 800; letter-spacing: .05em; }
+  .pkts { opacity: .65; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .keys { display: flex; flex-wrap: wrap; gap: 5px; }
+  .k {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem;
+    padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2);
+    opacity: .32; transition: opacity .06s;
+  }
+  .k.on { opacity: 1; background: #ffd166; border-color: #ffd166; color: #111; font-weight: 700; }
+  .hex { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; opacity: .6; margin-top: 6px; min-height: 1.1em; word-break: break-all; }
+  #unknown { color: #ffb020; font-size: .85rem; min-height: 1.2em; margin: 2px 0 16px; }
+  h2 { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; opacity: .55; margin: 22px 0 8px; }
+  #log { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.6; opacity: .8; white-space: pre-wrap; min-height: 3em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scene It buzzers <small>WebUSB tester</small></h1>
+  <p class="lead">Plug in the Xbox 360 Scene It IR receiver dongle, connect, and press the buttons on the four buzzers.
+    Each buzzer's row lights up with the raw report and the decoded button names.</p>
+
+  <div class="bar">
+    <button id="connect" type="button">Connect buzzers</button>
+    <span id="status">Not connected.</span>
+  </div>
+  <p class="hint">
+    Windows needs the <b>WinUSB</b> driver bound to the receiver once, or Chrome won't list it:
+    run <b>Zadig</b> → Options → List All Devices → <b>Xbox 360 Big Button IR Controller</b> (045E&nbsp;02A0) → WinUSB → Install Driver.<br>
+    Full instructions in the README. Requires Chrome or Edge over HTTPS / localhost (or this page opened as a file).
+  </p>
+
+  <section id="pads"></section>
+  <div id="unknown"></div>
+
+  <h2>Button events</h2>
+  <div id="log">—</div>
+</main>
+
+<script type="module">
+/* ======================= src/buzzers.js (inlined by scripts/build_demo.py) ======================= */
+/*__BUZZERS_JS__*/
+
+/* ======================= demo UI ======================= */
+const SHOWN_KEYS = ['buzz', 'a', 'b', 'x', 'y', 'up', 'down', 'left', 'right', 'start', 'back', 'mode'];
+const $ = (s) => document.querySelector(s);
+const link = new BuzzerLink();
+const raw = [0, 1, 2, 3].map(() => ({ n: 0, len: 0, hex: '', at: 0 }));
+let unknown = null;
+const log = [];
+
+function setStatus(text, cls) { const el = $('#status'); el.textContent = text; el.className = cls || ''; }
+
+function buildRows() {
+  const box = $('#pads');
+  box.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const row = document.createElement('div');
+    row.className = 'pad';
+    row.innerHTML =
+      '<div class="padhead">' +
+        '<span class="chip c' + i + '">' + i + '</span>' +
+        '<span class="padname">' + PAD_COLOURS[i].toUpperCase() + '</span>' +
+        '<span class="pkts" id="pkts-' + i + '">no packets yet</span>' +
+      '</div>' +
+      '<div class="keys" id="keys-' + i + '">' +
+        SHOWN_KEYS.map((k) => '<span class="k" data-k="' + k + '">' + k + '</span>').join('') +
+      '</div>' +
+      '<div class="hex" id="hex-' + i + '"></div>';
+    box.appendChild(row);
+  }
+}
+
+function tick() {
+  const now = performance.now();
+  for (let i = 0; i < 4; i++) {
+    const r = raw[i];
+    $('#pkts-' + i).textContent = r.n
+      ? r.n + ' report' + (r.n === 1 ? '' : 's') + ' · ' + r.len + ' B · ' + Math.round(now - r.at) + ' ms ago'
+      : 'no packets yet';
+    $('#hex-' + i).textContent = r.hex;
+    const down = link.tracker.pads[i].down;
+    for (const k of $('#keys-' + i).children) k.classList.toggle('on', down.has(k.dataset.k));
+  }
+  $('#unknown').textContent = unknown ? ('unexpected report — pad ' + unknown.pad + ' — ' + unknown.hex) : '';
+}
+
+function renderLog() {
+  $('#log').textContent = log.length ? log.join('\n') : '—';
+}
+
+link.onRaw = (bytes) => {
+  const pad = bytes[2];
+  const hex = Array.from(bytes.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+  if (pad <= 3) {
+    const r = raw[pad];
+    r.n++; r.len = bytes.length; r.hex = hex; r.at = performance.now();
+  } else {
+    unknown = { pad, hex };
+  }
+};
+
+link.onEvent = ({ pad, key, down }) => {
+  log.unshift('pad ' + pad + ' ' + PAD_COLOURS[pad].toUpperCase().padEnd(6) + '  ' + key + (down ? ' down' : ' up'));
+  log.length = Math.min(log.length, 14);
+  renderLog();
+};
+
+link.onState = (connected) => {
+  $('#connect').textContent = connected ? 'Disconnect' : 'Connect buzzers';
+  setStatus(connected ? 'Connected — press any button on a buzzer.' : 'Not connected.', connected ? 'ok' : '');
+};
+
+$('#connect').addEventListener('click', async () => {
+  if (link.running) { await link.disconnect(); return; }
+  if (!webusbSupported()) { setStatus('WebUSB is not available in this browser — use Chrome or Edge.', 'warn'); return; }
+  setStatus('Pick the receiver in the chooser…');
+  try {
+    await link.connect();
+  } catch (err) {
+    if (err && err.name === 'NotFoundError') setStatus('No device chosen.', 'warn');
+    else setStatus('Could not open it: ' + ((err && err.message) || err), 'warn');
+  }
+});
+
+if (!webusbSupported()) setStatus('WebUSB is not available in this browser — use Chrome or Edge.', 'warn');
+
+buildRows();
+setInterval(tick, 100);
+tick();
+renderLog();
+</script>
+</body>
+</html>

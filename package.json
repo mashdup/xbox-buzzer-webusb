@@ -1,0 +1,35 @@
+{
+  "name": "xbox-buzzer-webusb",
+  "version": "1.0.0",
+  "description": "Use the Xbox 360 Scene It Big Button Pad IR buzzers in the browser via WebUSB",
+  "type": "module",
+  "main": "src/buzzers.js",
+  "exports": "./src/buzzers.js",
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node tests/buzzers.test.mjs",
+    "build:demo": "python3 scripts/build_demo.py"
+  },
+  "keywords": [
+    "webusb",
+    "buzzers",
+    "quiz",
+    "xbox360",
+    "scene-it",
+    "gamepad",
+    "usb"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mashdup/xbox-buzzer-webusb.git"
+  },
+  "homepage": "https://github.com/mashdup/xbox-buzzer-webusb",
+  "bugs": {
+    "url": "https://github.com/mashdup/xbox-buzzer-webusb/issues"
+  }
+}
