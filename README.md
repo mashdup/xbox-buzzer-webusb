@@ -1,5 +1,8 @@
 # Scene It buzzers — WebUSB
 
+**Try the tester online:** <https://mashdup.github.io/xbox-buzzer-webusb/> (Chrome/Edge — after the one-time
+[WinUSB driver step](#windows-tested-windows-1011--chrome)).
+
 Use the **Xbox 360 "Scene It?" Big Button Pad** wireless IR buzzers (four handsets + the USB IR receiver
 dongle) in any web page or browser game — no native app, no SDK, no install: just WebUSB in Chrome or Edge.
 
@@ -34,7 +37,7 @@ repo is the missing piece that lets a web page read them.
 
 1. Plug the IR receiver dongle into a USB port.
 2. **Windows only:** install the WinUSB driver for it once — see below. (It takes a minute.)
-3. Open **`demo.html`** in Chrome.
+3. Open **`demo.html`** in Chrome (or the hosted copy at <https://mashdup.github.io/xbox-buzzer-webusb/>).
 4. Click **Connect buzzers** and pick the receiver in the browser's chooser (it shows up as
    *Xbox 360 Big Button IR Controller* or similar).
 5. Press the big button on each buzzer — its row lights up, shows the raw report in hex and which buttons
