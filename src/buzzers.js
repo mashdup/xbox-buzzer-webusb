@@ -218,3 +218,37 @@ export class BuzzerLink {
     if (was && this.onState) this.onState(false);
   }
 }
+
+// --- Score keeping helpers (added for party mode) ---
+
+// Tracks per-pad scores for quizzes/parties.
+export class ScoreKeeper {
+  constructor(numPads = 4) {
+    this.scores = new Array(numPads).fill(0);
+  }
+
+  // Award a point to a pad, returns the new score.
+  point(pad) {
+    this.scores[pad] += 1;
+    return this.scores[pad];
+  }
+
+  // Index of the leading pad (first pad wins ties).
+  leader() {
+    let best = 0;
+    for (let i = 1; i <= this.scores.length; i++) {
+      if (this.scores[i] > this.scores[best]) best = i;
+    }
+    return best;
+  }
+
+  total() {
+    return this.scores.reduce((a, b) => a + b, 0);
+  }
+}
+
+// Human-readable label for a key event, e.g. for on-screen announcements.
+export function keyLabel(key) {
+  const idx = KEY_NAMES.indexOf(key);
+  return `Player button ${idx + 1}`;
+}
